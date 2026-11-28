@@ -18,8 +18,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        distro: [humble, jazzy, kilted]
+        distro: [humble, jazzy, kilted, lyrical]
     container: ros:${{ matrix.distro }}-ros-base
     steps:
       - uses: actions/checkout@v4
