@@ -12,6 +12,14 @@
 
 Built alongside [rosnav](https://github.com/darshmenon/rosnav), a ROS 2 Nav2 stack with SLAM, frontier exploration and multi-robot fleets, and run on its Gazebo maze sim.
 
+## Install
+
+```bash
+pip install nav_explore_eval      # latest main instead: pip install git+https://github.com/darshmenon/nav_explore_eval
+```
+
+`record` and reading bags need a sourced ROS 2 environment. A pip install puts the `nav_explore_eval` command on your PATH; run it directly. The `ros2 run` form below needs the colcon build.
+
 ## Quick start
 
 ```bash
