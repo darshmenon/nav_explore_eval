@@ -4,7 +4,24 @@
 [![ROS 2](https://img.shields.io/badge/ROS%202-Humble%20%7C%20Jazzy%20%7C%20Kilted%20%7C%20Lyrical-blue)](https://docs.ros.org/)
 [![License](https://img.shields.io/badge/license-Apache%202.0-green)](LICENSE)
 
-**How good was that exploration run?** Score any ROS 2 exploration against a ground-truth map: coverage, wall accuracy, and time to 25 / 50 / 75 / 90 %. It only watches `/map` and `/odom`, so it works with any explorer, any SLAM and any robot.
+**Use it when** your robot has explored a space on its own and you want to know how good the resulting map is, or which of two setups did better.
+
+**What it does:** compares an exploration run with the true map and reports area covered, wall accuracy and how long each stage took. While recording it only listens to `/map` (the map being built) and `/odom` (how far the robot drove), so it works with any explorer, mapping software and robot.
+
+**What you get back:** a table. `cov%` is area covered, `f1%` wall accuracy (0 to 100), `leak%` walls shown as open space, `t25` the seconds to reach 25 % coverage. Real output for the run shown below:
+
+```
+       label  cov%   f1%  leak%  path_m  t25%(s)  t50%(s)  t75%(s)  t90%(s)
+builtin_maze  43.8  64.1    0.0    15.9      158        -        -        -
+```
+
+**First command,** using the saved result in this repo (no robot or ROS needed):
+
+```bash
+pip install nav_explore_eval
+git clone https://github.com/darshmenon/nav_explore_eval && cd nav_explore_eval
+nav_explore_eval compare results/builtin_maze.json
+```
 
 ![Coverage of the explorable area growing over a 7-minute run, with wall F1 and false-free live](docs/demo.gif)
 
@@ -16,6 +33,7 @@ Built alongside [rosnav](https://github.com/darshmenon/rosnav), a ROS 2 Nav2 sta
 
 ```bash
 pip install nav_explore_eval      # latest main instead: pip install git+https://github.com/darshmenon/nav_explore_eval
+pip install "nav_explore_eval[plot]"   # adds matplotlib, needed for `compare --png` and `report`
 ```
 
 `record` and reading bags need a sourced ROS 2 environment. A pip install puts the `nav_explore_eval` command on your PATH; run it directly. The `ros2 run` form below needs the colcon build.
@@ -29,18 +47,11 @@ ros2 run nav_explore_eval nav_explore_eval truth-from-world maze.world --out maz
 # 2. start your explorer as usual, then score it live (writes a JSON report at the end)
 ros2 run nav_explore_eval nav_explore_eval record --truth maze_truth.yaml --label my_explorer --out run.json --align
 
-# 3. compare runs side by side, optional chart
+# 3. compare runs side by side; --png draws a chart and needs the [plot] extra
 ros2 run nav_explore_eval nav_explore_eval compare run.json other.json --png compare.png
 
 # or score a map you already saved
 ros2 run nav_explore_eval nav_explore_eval score map.yaml maze_truth.yaml --align
-```
-
-Real output of the run above:
-
-```
-       label  cov%   f1%  leak%  path_m  t25%(s)  t50%(s)  t75%(s)  t90%(s)
-builtin_maze  43.8  64.1    0.0    15.9      158        -        -        -
 ```
 
 ## What it measures
@@ -66,7 +77,7 @@ nav_explore_eval bag my_bag/ --truth maze_truth.yaml --label run1 --out run1.jso
 nav_explore_eval record --truth maze_truth.yaml --label A --out results/A.json --align --repeat 5 --between ./restart.sh
 nav_explore_eval stats results/
 
-# one-file HTML report; add --map/--truth for the map-vs-truth overlay (leaks in red)
+# one-file HTML report (needs the [plot] extra); add --map/--truth for the map-vs-truth overlay (leaks in red)
 nav_explore_eval report results/ --out report.html --map slam_map.yaml --truth maze_truth.yaml
 
 # multi-robot: merged coverage, each robot's unique share, overlap
