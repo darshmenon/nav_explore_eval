@@ -357,14 +357,15 @@ def main(argv=None):
     lb.add_argument('--out', default='LEADERBOARD.md')
     lb.add_argument('--check', action='store_true', help='fail if --out is stale (for CI)')
     a, ros_args = ap.parse_known_args(argv)
-    if a.cmd == 'score':
-        return cmd_score(a)
-    if a.cmd == 'compare':
-        return cmd_compare(a)
-    for name, fn in (('score-multi', cmd_multi), ('stats', cmd_stats), ('report', cmd_report),
+    for name, fn in (('score', cmd_score), ('compare', cmd_compare), ('score-multi', cmd_multi),
+                     ('stats', cmd_stats), ('report', cmd_report),
                      ('validate', cmd_validate), ('leaderboard', cmd_leaderboard)):
         if a.cmd == name:
-            return fn(a)
+            try:
+                return fn(a)
+            except (OSError, ValueError) as e:      # missing or unreadable file, bad JSON/YAML (JSONDecodeError is a ValueError)
+                print(f'error: {e}', file=sys.stderr)
+                return 2
     if a.cmd == 'bag':
         return cmd_bag(a, ros_args)
     if a.cmd == 'truth-from-world':

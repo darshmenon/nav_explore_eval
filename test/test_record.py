@@ -70,3 +70,13 @@ def test_record_without_map_fails_cleanly(tmp_path):
                         '--out', str(tmp_path / 'x.json'), '--duration', '3', '--interval', '1'],
                        capture_output=True, text=True, cwd=ROOT, env=env, timeout=30)
     assert p.returncode == 1 and 'no /map' in p.stderr
+
+
+def test_cli_reports_unreadable_files_instead_of_a_traceback(tmp_path, capsys):
+    from nav_explore_eval.cli import main
+    bad = tmp_path / "bad.json"
+    bad.write_text("")
+    for argv in (["compare", str(tmp_path / "missing.json")], ["compare", str(bad)],
+                 ["score", str(tmp_path / "a.yaml"), str(tmp_path / "b.yaml")]):
+        assert main(argv) == 2
+        assert capsys.readouterr().err.startswith("error:")
