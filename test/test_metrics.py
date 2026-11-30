@@ -121,3 +121,38 @@ def test_nav2_saver_grey_205_is_unknown_not_free(tmp_path):
                                      'negate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.25\n')
     g = load_yaml_map(str(tmp_path / 'm.yaml'))
     assert (g.data == -1).sum() == 2 and (g.data == 0).sum() == 1 and (g.data == 100).sum() == 1
+
+
+# ---- PGM and map YAML parsing
+
+def _write(tmp_path, name, data):
+    p = tmp_path / name
+    p.write_bytes(data)
+    return str(p)
+
+
+def test_truncated_or_empty_pgm_raises_instead_of_hanging(tmp_path):
+    import signal
+    from nav_explore_eval.mapio import _read_pgm
+    signal.alarm(10)                       # a hang would otherwise block the suite
+    try:
+        for data in (b'', b'P5', b'P5\n4 2\n255', b'P5\n4 4\n255\n\x00\x01', b'P2\n2 2\n255\n1 2'):
+            with pytest.raises(ValueError):
+                _read_pgm(_write(tmp_path, 'm.pgm', data))
+    finally:
+        signal.alarm(0)
+
+
+def test_16_bit_pgm_is_read_big_endian(tmp_path):
+    from nav_explore_eval.mapio import _read_pgm
+    v = _read_pgm(_write(tmp_path, 'w.pgm', b'P5\n2 2\n65535\n' + b'\x00\x00\xff\xff\xff\xff\x00\x00'))
+    assert v.tolist() == [[0.0, 1.0], [1.0, 0.0]]
+
+
+def test_map_yaml_missing_keys_or_bad_resolution_is_a_valueerror(tmp_path):
+    from nav_explore_eval.mapio import load_yaml_map
+    _write(tmp_path, 'm.pgm', b'P5\n2 2\n255\n\x00\x00\x00\x00')
+    for text in ('image: m.pgm\n', '- 1\n', 'image: m.pgm\nresolution: 0\norigin: [0, 0, 0]\n',
+                 'image: m.pgm\nresolution: x\norigin: [0, 0, 0]\n'):
+        with pytest.raises(ValueError):
+            load_yaml_map(_write(tmp_path, 'm.yaml', text.encode()))
