@@ -55,6 +55,25 @@ def test_align_recovers_shift():
     assert score(live, t)['wall_f1_pct'] < 60                             # un-aligned is clearly worse
 
 
+def test_wall_tolerance_cliff():
+    """With 0.05 m cells and the default 0.10 m wall tolerance, a map shifted by 1 or 2 cells still scores 100%,
+    and 3 cells (0.15 m) no longer does. Pins the tolerance edge so a change to it shows up here."""
+    r = room(n=100, res=0.05)
+    t = Grid(np.pad(r.data, 10, constant_values=-1), r.resolution, r.ox, r.oy)    # unknown border: shifts never push a wall off the grid
+    assert score(t, t)['wall_f1_pct'] == 100
+
+    def shifted(cells):
+        d = np.full_like(t.data, -1)
+        d[:, cells:] = t.data[:, :-cells]
+        return Grid(d, t.resolution, t.ox, t.oy)
+
+    for cells in (1, 2):
+        s = score(shifted(cells), t)
+        assert s['wall_recall_pct'] == 100 and s['wall_precision_pct'] == 100 and s['wall_f1_pct'] == 100
+    s3 = score(shifted(3), t)
+    assert s3['wall_f1_pct'] < 100 and s3['wall_recall_pct'] < 100 and s3['wall_precision_pct'] < 100
+
+
 def test_resample_different_resolution():
     t = room(); live = Grid(np.kron(t.data, np.ones((2, 2), dtype=np.int8)), 0.05, 0.0, 0.0)
     assert score(live, t)['wall_f1_pct'] > 99
