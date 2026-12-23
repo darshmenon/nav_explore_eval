@@ -207,7 +207,11 @@ def cmd_bag(a, ros_args):
 
 def cmd_multi(a):
     truth = load_yaml_map(a.truth)
-    m, per = _scorer(a, truth).multi([load_yaml_map(p) for p in a.maps])
+    offs = [tuple(o) for o in a.robot_offset] if a.robot_offset else None
+    if offs and len(offs) != len(a.maps):
+        print('error: give one --robot-offset per map, in the same order', file=sys.stderr)
+        return 2
+    m, per = _scorer(a, truth).multi([load_yaml_map(p) for p in a.maps], offs)
     if a.json:
         print(json.dumps({'merged': m, 'robots': per}, indent=2))
         return 0
@@ -288,9 +292,16 @@ def _align_args(p):
     p.add_argument('--tol', type=float, default=0.10, help='wall match tolerance in metres')
 
 
+def _set_schema(n):
+    from . import runreport
+    runreport.DEFAULT_SCHEMA = n
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog='nav_explore_eval', description=__doc__)
     ap.add_argument('--version', action='version', version=f'nav_explore_eval {__version__}')
+    ap.add_argument('--schema', type=int, choices=(2, 3), default=2,
+                    help='run-report schema: 3 adds time to 99%% coverage (default 2, what older readers expect)')
     sub = ap.add_subparsers(dest='cmd', required=True)
     s = sub.add_parser('score', help='score a saved map against a ground-truth map (offline)')
     s.add_argument('map')
@@ -339,6 +350,8 @@ def main(argv=None):
     m.add_argument('maps', nargs='+')
     m.add_argument('--truth', required=True)
     m.add_argument('--json', action='store_true')
+    m.add_argument('--robot-offset', type=float, nargs=3, action='append', metavar=('DX', 'DY', 'YAW'),
+                   help='per-robot frame offset (m, m, rad) into the truth frame; repeat once per map, in order')
     _align_args(m)
     st = sub.add_parser('stats', help='mean +/- std table, grouped by label (repeat trials)')
     st.add_argument('reports', nargs='+', help='run JSON files, globs or directories')
@@ -357,6 +370,7 @@ def main(argv=None):
     lb.add_argument('--out', default='LEADERBOARD.md')
     lb.add_argument('--check', action='store_true', help='fail if --out is stale (for CI)')
     a, ros_args = ap.parse_known_args(argv)
+    _set_schema(a.schema)
     for name, fn in (('score', cmd_score), ('compare', cmd_compare), ('score-multi', cmd_multi),
                      ('stats', cmd_stats), ('report', cmd_report),
                      ('validate', cmd_validate), ('leaderboard', cmd_leaderboard)):

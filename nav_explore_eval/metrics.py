@@ -4,6 +4,7 @@ import numpy as np
 from .mapio import Grid
 
 TIME_TO = (25, 50, 75, 90)
+TIME_TO_V3 = TIME_TO + (99,)      # run-report schema 3 adds time to 99% coverage
 
 
 def resample(live: Grid, truth: Grid, dx=0.0, dy=0.0, yaw=0.0):
@@ -101,7 +102,9 @@ def _score_r(r, truth: Grid, dx=0.0, dy=0.0, tol_m=0.10, yaw=0.0):
     prec = (l_occ & _dilate(t_occ, tol_cells)).sum() / max(l_occ.sum(), 1) * 100
     f1 = 2 * prec * wall_cov / max(prec + wall_cov, 1e-9)
     leak = (l_free & t_occ & ~_dilate(l_occ, tol_cells)).sum() / max(t_occ.sum(), 1) * 100
-    return {'coverage_pct': float(coverage), 'wall_recall_pct': float(wall_cov),
+    free_iou = (l_free & t_free).sum() / max((l_free | t_free).sum(), 1) * 100
+    occ_iou = (_dilate(l_occ, tol_cells) & t_occ).sum() / max((l_occ | t_occ).sum(), 1) * 100
+    return {'coverage_pct': float(coverage), 'free_iou_pct': float(free_iou), 'occ_iou_pct': float(occ_iou), 'wall_recall_pct': float(wall_cov),
             'wall_precision_pct': float(prec), 'wall_f1_pct': float(f1),
             'false_free_pct': float(leak), 'dx_m': float(dx), 'dy_m': float(dy),
             'yaw_deg': float(np.rad2deg(yaw)),
@@ -124,6 +127,19 @@ def time_to_percent(series, key='coverage_pct', targets=TIME_TO):
                 break
             prev = (t, v)
     return out
+
+
+def coverage_auc_pct(series, key='coverage_pct'):
+    """Mean coverage over the run (area under the coverage-vs-time curve / duration), in percent.
+    A run that covers more, sooner, scores higher. series = [(t, metrics_dict)] ascending in t."""
+    if len(series) < 2:
+        return float(series[0][1][key]) if series else 0.0
+    t = np.array([s[0] for s in series], dtype=float)
+    v = np.array([s[1][key] for s in series], dtype=float)
+    span = t[-1] - t[0]
+    if span <= 0:
+        return float(v[-1])
+    return float(np.sum((v[1:] + v[:-1]) / 2 * np.diff(t)) / span)
 
 
 def path_length(points):

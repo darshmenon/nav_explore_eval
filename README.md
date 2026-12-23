@@ -64,7 +64,7 @@ ros2 run nav_explore_eval nav_explore_eval score map.yaml maze_truth.yaml --alig
 | `t25 … t90` | interpolated time to reach each coverage level (`-` = never reached) |
 | `path_m` | distance driven, from `/odom` |
 
-- **Auto-align** (`--align`): a SLAM map starts at the robot, not at the truth map's origin, so the tool finds the translation between the two frames by FFT correlation of the walls (the run above found a 1.5 m, 0.9 m offset).
+- **Auto-align** (`--align`): a SLAM map starts at the robot, not at the truth map's origin, so the tool finds the translation between the two frames by FFT correlation of the walls (the run above found a 1.5 m, 0.9 m offset). If the SLAM map also starts rotated (the robot did not face the truth map's +x), add `--rotate --max-shift 10 --max-yaw 180`; the default search is 3 m and 15 degrees.
 - **Ground truth from the world file**: rasterises the box and cylinder collisions that cross the lidar height (`--z`) and counts only space reachable from `--seed` as explorable, so sealed-off rooms and the outside never count against you.
 
 ## More commands
@@ -96,6 +96,14 @@ Extra run metrics: `covered_area_m2` and `efficiency_m2_per_m` (area explored pe
 See [`LEADERBOARD.md`](LEADERBOARD.md) to compare runs; add yours as `results/<name>.json` in a pull request (`nav_explore_eval validate` checks it).
 Combining with fault injection: [docs/integrations.md](docs/integrations.md).
 
+## Tested on
+
+- 2026-12-18, offline, on saved data from the [rosnav](https://github.com/darshmenon/rosnav) project: `truth-from-world` on its `maze.world` (444 x 444 cells at 0.05 m), then `score` with and without `--align` on three saved maze trial maps (`builtin_s1`, `explore_lite_s2`, `frontier_s2`).
+- Known-answer checks the same day: a map scored against itself gave 100% wall F1; shifts of 1 and 2 cells (inside the 0.10 m tolerance) stayed at 100%, 3 and 4 cells dropped to about 56%; a map with its origin moved by (3, -2) m scored 6% and `align` recovered (-3.0, 2.0) exactly. `test_wall_tolerance_cliff` pins the tolerance edge.
+- The three real trial maps scored 10 to 24% wall F1 after alignment (best with a 90 degree rotation). Those maps are mostly ray-traced free space with few wall cells (696 to 1130 occupied cells against 3284 in the truth), so the low score is not shown to be a tool fault.
+- 2026-12-19: `bag` on a recorded Gazebo maze run (`/home/asimov/overnight/slam3d_live/rec/bag`, 217 s, `/map`, `/odom`, `/ground_truth`) with `--truth truth_maze.yaml --gt-odom /ground_truth`: 12 samples, coverage 60.0%, wall F1 43.4%; localisation ATE rmse 0.007 m (that is `/odom` against ground truth in simulation, not a SLAM pose). One bag only.
+- Not run: `record` on a live robot or sim; `bag` only on the one bag above.
+
 ## Limits
 
 - Yaw search is a coarse grid (`--max-yaw`, 1 degree steps) about the world origin, and it multiplies align time.
@@ -110,3 +118,13 @@ Combining with fault injection: [docs/integrations.md](docs/integrations.md).
 - more entries on the leaderboard
 
 Build: `colcon build --packages-select nav_explore_eval`. Tests: `python3 -m pytest test` (the live `record` tests run when ROS 2 is sourced). Part of a set with [nav2_doctor](https://github.com/darshmenon/nav2_doctor) and [nav2_fault_inject](https://github.com/darshmenon/nav2_fault_inject).
+
+## Works well with
+
+| Repo | How |
+|---|---|
+| [nav_bench_kit](https://github.com/darshmenon/nav_bench_kit) | repeatable runs |
+| [slam_score](https://github.com/darshmenon/slam_score) | map scoring |
+| [rosnav](https://github.com/darshmenon/rosnav) | exploration source |
+
+More robotics tools and stacks: [github.com/darshmenon](https://github.com/darshmenon?tab=repositories). If this helps you, a star on the repos you use is appreciated.

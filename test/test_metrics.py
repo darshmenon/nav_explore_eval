@@ -175,3 +175,31 @@ def test_map_yaml_missing_keys_or_bad_resolution_is_a_valueerror(tmp_path):
                  'image: m.pgm\nresolution: x\norigin: [0, 0, 0]\n'):
         with pytest.raises(ValueError):
             load_yaml_map(_write(tmp_path, 'm.yaml', text.encode()))
+
+
+def test_coverage_auc_and_iou():
+    import numpy as np
+    from nav_explore_eval.metrics import coverage_auc_pct, score
+    from nav_explore_eval.mapio import Grid
+    series = [(0, {'coverage_pct': 0}), (10, {'coverage_pct': 100})]
+    assert abs(coverage_auc_pct(series) - 50.0) < 1e-9
+    slow = [(0, {'coverage_pct': 0}), (9, {'coverage_pct': 0}), (10, {'coverage_pct': 100})]
+    assert coverage_auc_pct(slow) < coverage_auc_pct(series)
+    d = np.zeros((10, 10), dtype=np.int8)
+    d[0, :] = 100
+    g = Grid(d, 0.1, 0.0, 0.0)
+    r = score(g, g)
+    assert abs(r['free_iou_pct'] - 100.0) < 1e-6 and abs(r['occ_iou_pct'] - 100.0) < 1e-6
+
+
+def test_schema_3_adds_time_to_99():
+    from nav_explore_eval.runreport import build_report, validate
+    m = lambda c: {'coverage_pct': c, 'wall_recall_pct': 0, 'wall_precision_pct': 0, 'wall_f1_pct': 0,
+                   'false_free_pct': 0, 'covered_area_m2': c}
+    series = [(0, m(0.0)), (10, m(95.0)), (20, m(99.5))]
+    r2 = build_report('x', 't.yaml', series, [(0, 0), (1, 0)])
+    r3 = build_report('x', 't.yaml', series, [(0, 0), (1, 0)], schema=3)
+    assert r2['schema'] == 2 and '99' not in r2['time_to_pct_s'] and not validate(r2)
+    assert r3['schema'] == 3 and 10 < r3['time_to_pct_s']['99'] < 20 and not validate(r3)
+    del r3['time_to_pct_s']['99']
+    assert any('99' in e for e in validate(r3))

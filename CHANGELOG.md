@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- `truth-from-world` rasterizes `<polyline>` collisions (even-odd fill, so concave outlines stay concave) at the slice height. Unit-tested on an L-shape.
+- `--schema 3` (top-level flag): run reports also carry `time_to_pct_s['99']`; default stays schema 2. Unit-tested.
+- `free_iou_pct` and `occ_iou_pct` in every score; `coverage_auc_pct` (mean coverage over the run) in run reports; `score-multi --robot-offset DX DY YAW` per map. Unit-tested.
 
 ## 0.3.3
 - First release on PyPI. No code changes.

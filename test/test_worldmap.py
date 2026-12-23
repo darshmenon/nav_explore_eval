@@ -106,3 +106,21 @@ def test_scoring_a_perfect_run_against_world_truth(tmp_path):
     g = rasterize(shapes(world(*room())), 0.05)
     s = score(g, g)
     assert s['coverage_pct'] == 100 and s['wall_f1_pct'] == 100
+
+
+def test_polyline_collision_is_rasterized_including_concave_shapes():
+    from nav_explore_eval.worldmap import shapes, rasterize
+    world = """<sdf version="1.6"><world name="w"><model name="m"><static>true</static><link name="l">
+      <collision name="c"><geometry><polyline>
+        <point>0 0</point><point>4 0</point><point>4 1</point><point>1 1</point><point>1 4</point><point>0 4</point>
+        <height>1.0</height></polyline></geometry></collision></link></model></world></sdf>"""
+    sh = shapes(world, z=0.5)
+    assert len(sh) == 1 and sh[0][0] == 'poly'
+    g = rasterize(sh, res=0.1, margin=1.0, seed=(3.0, 3.0))
+    x = lambda wx: int((wx - g.ox) / 0.1)
+    y = lambda wy: int((wy - g.oy) / 0.1)
+    assert g.data[y(0.95), x(3.0)] == 100           # wall edge of the horizontal arm, facing the notch
+    assert g.data[y(3.0), x(0.95)] == 100           # wall edge of the vertical arm, facing the notch
+    assert g.data[y(3.0), x(3.0)] == 0              # the notch of the L is free, not filled in
+    assert g.data[y(0.5), x(0.5)] == -1             # deep inside the solid
+    assert shapes(world, z=2.0) == []               # above the polyline height

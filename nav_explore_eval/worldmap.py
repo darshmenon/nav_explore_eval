@@ -134,6 +134,15 @@ def shapes(world_text, z=0.2, model_paths=(), base_dir=None, warn=None):
                 return
             mx, my, _ = _compose((x, y, yaw), ((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, 0.0))
             out.append(('box', mx, my, yaw, (float(hi[0] - lo[0]), float(hi[1] - lo[1]))))
+        elif geo.find('polyline') is not None:
+            pl = geo.find('polyline')
+            pts = [tuple(float(t) for t in e.text.split()[:2]) for e in pl.findall('point')]
+            h = float(pl.findtext('height') or 1.0)
+            if len(pts) < 3:
+                warn('polyline with fewer than 3 points skipped')
+            elif zc <= z <= zc + h:
+                c, s = math.cos(yaw), math.sin(yaw)
+                out.append(('poly', 0.0, 0.0, 0.0, tuple((x + c * px - s * py, y + s * px + c * py) for px, py in pts)))
         elif geo.find('heightmap') is not None:
             warn('heightmap collisions are not supported, skipped')
 
@@ -185,12 +194,31 @@ def shapes(world_text, z=0.2, model_paths=(), base_dir=None, warn=None):
     return out
 
 
+def _in_polygon(X, Y, pts):
+    """Even-odd test of every (X, Y) against a polygon (list of (x, y)); concave polygons are filled correctly."""
+    inside = np.zeros(X.shape, dtype=bool)
+    n = len(pts)
+    for k in range(n):
+        x1, y1 = pts[k]
+        x2, y2 = pts[(k + 1) % n]
+        if y1 == y2:
+            continue
+        crosses = (y1 > Y) != (y2 > Y)
+        xint = x1 + (Y - y1) * (x2 - x1) / (y2 - y1)
+        inside ^= crosses & (X < xint)
+    return inside
+
+
 def rasterize(shape_list, res=0.05, margin=1.0, seed=(0.0, 0.0)):
     """Grid: 100 walls, 0 free space reachable from `seed`, -1 everything else (outside the walls)."""
     if not shape_list:
         raise ValueError('no collision shapes at that height - check --z or the world file')
     xs_, ys_ = [], []
     for kind, x, y, yaw, d in shape_list:
+        if kind == 'poly':
+            xs_ += [q[0] for q in d]
+            ys_ += [q[1] for q in d]
+            continue
         if kind == 'box':
             hx = abs(math.cos(yaw)) * d[0] / 2 + abs(math.sin(yaw)) * d[1] / 2
             hy = abs(math.sin(yaw)) * d[0] / 2 + abs(math.cos(yaw)) * d[1] / 2
@@ -205,6 +233,9 @@ def rasterize(shape_list, res=0.05, margin=1.0, seed=(0.0, 0.0)):
     X, Y = np.meshgrid(xs, ys)
     occ = np.zeros((h, w), dtype=bool)
     for kind, cx, cy, yaw, d in shape_list:
+        if kind == 'poly':
+            occ |= _in_polygon(X, Y, d)
+            continue
         dx, dy = X - cx, Y - cy
         c, s = math.cos(-yaw), math.sin(-yaw)
         u, v = c * dx - s * dy, s * dx + c * dy

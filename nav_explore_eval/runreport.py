@@ -1,7 +1,8 @@
 """Shared run plumbing: scoring one grid (optionally aligned) and building / validating run reports."""
-from .metrics import TIME_TO, align, align_yaw, efficiency, multi_score, path_length, score, time_to_percent
+from .metrics import TIME_TO, TIME_TO_V3, align, align_yaw, coverage_auc_pct, efficiency, multi_score, path_length, score, time_to_percent
 
 SCHEMA_VERSION = 2
+DEFAULT_SCHEMA = 2      # set to 3 (cli --schema 3) to add time to 99% coverage; 2 keeps older readers working
 REQUIRED = ('label', 'final', 'time_to_pct_s', 'path_length_m', 'series')
 FINAL_KEYS = ('coverage_pct', 'wall_f1_pct', 'false_free_pct')
 
@@ -25,18 +26,19 @@ class Scorer:
         dx, dy, yaw = self.pose(grid)
         return score(grid, self.truth, dx, dy, self.tol, yaw)
 
-    def multi(self, grids):
-        poses = [self.pose(g) for g in grids]
+    def multi(self, grids, offsets=None):
+        poses = list(offsets) if offsets else [self.pose(g) for g in grids]
         return multi_score(grids, self.truth, poses, self.tol)
 
 
-def build_report(label, truth_path, series, pts, extra=None):
+def build_report(label, truth_path, series, pts, extra=None, schema=None):
     """series = [(t, metrics)], pts = odom xy list. Returns the JSON-able run report."""
     final = series[-1][1]
     length = path_length(pts)
-    rep = {'schema': SCHEMA_VERSION, 'label': label, 'truth': truth_path, 'duration_s': series[-1][0],
-           'path_length_m': length, 'final': final, 'time_to_pct_s': time_to_percent(series),
-           'efficiency': efficiency(final, length), 'series': [dict(t=t, **m) for t, m in series]}
+    schema = schema or DEFAULT_SCHEMA
+    rep = {'schema': schema, 'label': label, 'truth': truth_path, 'duration_s': series[-1][0],
+           'path_length_m': length, 'final': final, 'time_to_pct_s': time_to_percent(series, targets=TIME_TO_V3 if schema >= 3 else TIME_TO),
+           'efficiency': efficiency(final, length), 'coverage_auc_pct': coverage_auc_pct(series), 'series': [dict(t=t, **m) for t, m in series]}
     rep.update(extra or {})
     return rep
 
@@ -50,6 +52,8 @@ def validate(rep):
         return errs
     errs += [f'final.{k} missing' for k in FINAL_KEYS if k not in rep['final']]
     errs += [f'time_to_pct_s[{p}] missing' for p in TIME_TO if str(p) not in rep['time_to_pct_s']]
+    if rep.get('schema', 2) >= 3 and '99' not in rep['time_to_pct_s']:
+        errs.append('time_to_pct_s[99] missing (schema 3)')
     if not isinstance(rep['label'], str) or not rep['label'].strip():
         errs.append('label must be a non-empty string')
     if not rep['series']:
