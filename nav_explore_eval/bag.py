@@ -1,4 +1,6 @@
 """Offline scoring of a rosbag2: replay /map and /odom in bag time and score like `record`."""
+import os
+
 from .mapio import from_msg
 from .runreport import Scorer, build_report
 
@@ -9,9 +11,8 @@ def read_bag(path, ns='', gt_topic=''):
     from nav_msgs.msg import OccupancyGrid, Odometry
     from rclpy.serialization import deserialize_message
     uri = path.rstrip('/')
-    fmt = 'sqlite3'
-    if uri.endswith('.mcap'):
-        fmt = 'mcap'
+    # a bag directory names its own storage (sqlite3 or mcap) in metadata.yaml; a bare file does not
+    fmt = '' if os.path.isdir(uri) else 'mcap' if uri.endswith('.mcap') else 'sqlite3'
     reader = rosbag2_py.SequentialReader()
     reader.open(rosbag2_py.StorageOptions(uri=uri, storage_id=fmt),
                 rosbag2_py.ConverterOptions('', ''))

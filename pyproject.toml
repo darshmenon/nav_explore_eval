@@ -1,0 +1,4 @@
+# Makes pip build a wheel, so the command lands in bin/ (setup.cfg install_scripts is for colcon)
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"

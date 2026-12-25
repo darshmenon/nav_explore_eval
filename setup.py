@@ -11,7 +11,7 @@ setup(
         ('share/' + package_name, ['package.xml']),
     ],
     install_requires=['setuptools', 'numpy', 'pyyaml'],
-    extras_require={'plot': ['matplotlib'], 'test': ['pytest']},
+    extras_require={'plot': ['matplotlib'], 'test': ['pytest', 'matplotlib']},
     python_requires='>=3.8',
     url='https://github.com/darshmenon/nav_explore_eval',
     long_description=open('README.md', encoding='utf-8').read(),

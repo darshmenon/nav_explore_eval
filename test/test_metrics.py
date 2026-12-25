@@ -203,3 +203,20 @@ def test_schema_3_adds_time_to_99():
     assert r3['schema'] == 3 and 10 < r3['time_to_pct_s']['99'] < 20 and not validate(r3)
     del r3['time_to_pct_s']['99']
     assert any('99' in e for e in validate(r3))
+
+
+def test_wall_offset_sign_and_size():
+    import numpy as np
+    from nav_explore_eval.mapio import Grid
+    from nav_explore_eval.metrics import wall_offset
+    t = np.full((40, 40), -1, np.int8)
+    t[:, 10:] = 0          # free room to the right of the wall
+    t[:, 10] = 100         # true wall at column 10
+    truth = Grid(t, 0.05, 0.0, 0.0)
+    into_room = np.full((40, 40), -1, np.int8); into_room[:, 13] = 100     # 3 cells = 0.15 m into free space
+    behind = np.full((40, 40), -1, np.int8); behind[:, 7] = 100            # 3 cells behind the wall
+    a, b = wall_offset(into_room, truth), wall_offset(behind, truth)
+    assert abs(a['wall_offset_mean_m'] - 0.15) < 1e-6 and abs(b['wall_offset_mean_m'] + 0.15) < 1e-6
+    assert abs(a['wall_mad_m'] - 0.15) < 1e-6 and a['wall_stray_pct'] == 0.0
+    exact = np.full((40, 40), -1, np.int8); exact[:, 10] = 100
+    assert wall_offset(exact, truth)['wall_offset_mean_m'] == 0.0

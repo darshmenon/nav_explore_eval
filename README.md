@@ -116,7 +116,7 @@ Combining with fault injection: [docs/integrations.md](docs/integrations.md).
 
 - more entries on the leaderboard
 
-Build: `colcon build --packages-select nav_explore_eval`. Tests: `python3 -m pytest test` (the live `record` tests run when ROS 2 is sourced). Part of a set with [nav2_doctor](https://github.com/darshmenon/nav2_doctor) and [nav2_fault_inject](https://github.com/darshmenon/nav2_fault_inject).
+Build: `colcon build --packages-select nav_explore_eval`. Tests: `pip install -e ".[test]"`, then `python3 -m pytest test` (the live `record` tests run when ROS 2 is sourced). Part of a set with [nav2_doctor](https://github.com/darshmenon/nav2_doctor) and [nav2_fault_inject](https://github.com/darshmenon/nav2_fault_inject).
 
 ## Works well with
 
