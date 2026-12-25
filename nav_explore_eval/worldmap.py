@@ -93,10 +93,52 @@ def mesh_bounds(path):
     return v.min(axis=0), v.max(axis=0)
 
 
-def shapes(world_text, z=0.2, model_paths=(), base_dir=None, warn=None):
+def mesh_triangles(path):
+    """(n, 3, 3) float array of triangle vertices of an .obj or .stl mesh in file units, or None when the file has
+    no faces or is a format without a triangle reader (.dae); callers then fall back to the bounding box."""
+    ext = os.path.splitext(path)[1].lower()
+    if ext == '.obj':
+        verts, tris = [], []
+        for line in open(path, errors='ignore'):
+            t = line.split()
+            if not t:
+                continue
+            if t[0] == 'v' and len(t) >= 4:
+                verts.append([float(x) for x in t[1:4]])
+            elif t[0] == 'f' and len(t) >= 4:
+                idx = []
+                for tok in t[1:]:
+                    i = int(tok.split('/')[0])
+                    idx.append(i - 1 if i > 0 else len(verts) + i)
+                for k in range(1, len(idx) - 1):                      # fan-triangulate polygons
+                    tris.append((idx[0], idx[k], idx[k + 1]))
+        if not tris:
+            return None
+        v = np.array(verts, dtype=float)
+        ti = np.array(tris)
+        if ti.min() < 0 or ti.max() >= len(v):
+            return None
+        return v[ti]
+    if ext == '.stl':
+        raw = open(path, 'rb').read()
+        n = int.from_bytes(raw[80:84], 'little') if len(raw) >= 84 else -1
+        if len(raw) == 84 + 50 * n and n > 0:
+            rec = np.frombuffer(raw[84:], dtype=np.dtype([('n', '<f4', 3), ('v', '<f4', (3, 3)), ('a', '<u2')]))
+            return rec['v'].astype(float)
+        v = [[float(t) for t in ln.split()[1:4]] for ln in raw.decode(errors='ignore').splitlines()
+             if ln.strip().startswith('vertex')]
+        return np.array(v).reshape(-1, 3, 3) if len(v) >= 3 and len(v) % 3 == 0 else None
+    return None
+
+
+MAX_FOOTPRINT_TRIANGLES = 200000
+
+
+def shapes(world_text, z=0.2, model_paths=(), base_dir=None, warn=None, footprint=True):
     """[(kind, cx, cy, yaw, dims)] for collisions that intersect the horizontal plane at height `z`.
     Handles nested models, <include> (model:// from `model_paths`, $GAZEBO_MODEL_PATH, ...), box, cylinder
-    and mesh (.obj/.stl/.dae, as its bounding box) collisions. `warn(msg)` reports what was skipped."""
+    and mesh collisions. .obj/.stl meshes with faces become their projected triangle footprint ('tris', so concave
+    meshes stay concave); .dae meshes, face-less files and `footprint=False` use the bounding box. `warn(msg)` reports what was skipped."""
     warn = warn or (lambda m: print(f'warning: {m}', file=sys.stderr))
     root = ET.fromstring(re.sub(r'<\?xml[^>]*\?>', '', world_text).strip())
     out = []
@@ -131,6 +173,16 @@ def shapes(world_text, z=0.2, model_paths=(), base_dir=None, warn=None):
             sc = np.array(_scale(mesh))
             lo, hi = lo * sc, hi * sc
             if not (zc + lo[2] <= z <= zc + hi[2]):
+                return
+            tri = mesh_triangles(path) if footprint else None
+            if tri is not None and len(tri) > MAX_FOOTPRINT_TRIANGLES:
+                warn(f'mesh has {len(tri)} triangles, using its bounding box: {uri}')
+                tri = None
+            if tri is not None:
+                c, s = math.cos(yaw), math.sin(yaw)
+                px, py = tri[..., 0] * sc[0], tri[..., 1] * sc[1]
+                xy = np.stack([x + c * px - s * py, y + s * px + c * py], axis=-1)
+                out.append(('tris', 0.0, 0.0, 0.0, xy))
                 return
             mx, my, _ = _compose((x, y, yaw), ((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, 0.0))
             out.append(('box', mx, my, yaw, (float(hi[0] - lo[0]), float(hi[1] - lo[1]))))
@@ -209,6 +261,32 @@ def _in_polygon(X, Y, pts):
     return inside
 
 
+def _fill_triangles(occ, tris, x0, y0, res):
+    """Mark cells whose centre lies in any triangle, plus cells along every triangle edge, so a mesh with only
+    vertical faces (no top or bottom) still leaves its outline."""
+    h, w = occ.shape
+    for t in tris:
+        (ax, ay), (bx, by), (cx, cy) = t
+        j0 = max(int((min(ax, bx, cx) - x0) / res) - 1, 0)
+        j1 = min(int((max(ax, bx, cx) - x0) / res) + 2, w)
+        i0 = max(int((min(ay, by, cy) - y0) / res) - 1, 0)
+        i1 = min(int((max(ay, by, cy) - y0) / res) + 2, h)
+        if j0 < j1 and i0 < i1:
+            X, Y = np.meshgrid(x0 + (np.arange(j0, j1) + 0.5) * res, y0 + (np.arange(i0, i1) + 0.5) * res)
+            den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+            if abs(den) > 1e-12:
+                l1 = ((by - cy) * (X - cx) + (cx - bx) * (Y - cy)) / den
+                l2 = ((cy - ay) * (X - cx) + (ax - cx) * (Y - cy)) / den
+                occ[i0:i1, j0:j1] |= (l1 >= 0) & (l2 >= 0) & (l1 + l2 <= 1)
+        for (px, py), (qx, qy) in (((ax, ay), (bx, by)), ((bx, by), (cx, cy)), ((cx, cy), (ax, ay))):
+            n = max(int(math.hypot(qx - px, qy - py) / (res / 2)), 1) + 1
+            f = np.linspace(0.0, 1.0, n)
+            jj = ((px + (qx - px) * f - x0) / res).astype(int)
+            ii = ((py + (qy - py) * f - y0) / res).astype(int)
+            ok = (jj >= 0) & (jj < w) & (ii >= 0) & (ii < h)
+            occ[ii[ok], jj[ok]] = True
+
+
 def rasterize(shape_list, res=0.05, margin=1.0, seed=(0.0, 0.0)):
     """Grid: 100 walls, 0 free space reachable from `seed`, -1 everything else (outside the walls)."""
     if not shape_list:
@@ -218,6 +296,10 @@ def rasterize(shape_list, res=0.05, margin=1.0, seed=(0.0, 0.0)):
         if kind == 'poly':
             xs_ += [q[0] for q in d]
             ys_ += [q[1] for q in d]
+            continue
+        if kind == 'tris':
+            xs_ += [float(d[..., 0].min()), float(d[..., 0].max())]
+            ys_ += [float(d[..., 1].min()), float(d[..., 1].max())]
             continue
         if kind == 'box':
             hx = abs(math.cos(yaw)) * d[0] / 2 + abs(math.sin(yaw)) * d[1] / 2
@@ -235,6 +317,9 @@ def rasterize(shape_list, res=0.05, margin=1.0, seed=(0.0, 0.0)):
     for kind, cx, cy, yaw, d in shape_list:
         if kind == 'poly':
             occ |= _in_polygon(X, Y, d)
+            continue
+        if kind == 'tris':
+            _fill_triangles(occ, d, x0, y0, res)
             continue
         dx, dy = X - cx, Y - cy
         c, s = math.cos(-yaw), math.sin(-yaw)

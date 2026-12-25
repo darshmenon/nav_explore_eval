@@ -107,14 +107,13 @@ Combining with fault injection: [docs/integrations.md](docs/integrations.md).
 ## Limits
 
 - Yaw search is a coarse grid (`--max-yaw`, 1 degree steps) about the world origin, and it multiplies align time.
-- `truth-from-world` reads boxes, cylinders and meshes (as bounding boxes, so concave meshes are filled in); heightmaps and `<polyline>` are skipped with a warning.
+- `truth-from-world` reads boxes, cylinders and `.obj`/`.stl` meshes (projected triangle footprint, so concave meshes stay concave) and `.dae` meshes or face-less meshes (as bounding boxes); `<polyline>` is rasterized; heightmaps are skipped with a warning.
 - Two SLAM runs of the same world can score low on wall F1 even when they look alike. Raise `--tol` when comparing runs against each other, and prefer a world-file truth.
 - Multi-robot assumes all maps share one frame (each is aligned to the truth separately).
 - Localisation error (ATE) pairs poses by nearest time within 0.25 s and rigidly fits the trajectory first, so it measures drift, not frame offset. It also reports translational RPE over 1 m of path (`rpe_rmse_m`), a frame-independent local drift measure. It compares `/odom` to your ground-truth topic.
 
 ## Roadmap
 
-- true polygon footprints for meshes
 - more entries on the leaderboard
 
 Build: `colcon build --packages-select nav_explore_eval`. Tests: `python3 -m pytest test` (the live `record` tests run when ROS 2 is sourced). Part of a set with [nav2_doctor](https://github.com/darshmenon/nav2_doctor) and [nav2_fault_inject](https://github.com/darshmenon/nav2_fault_inject).

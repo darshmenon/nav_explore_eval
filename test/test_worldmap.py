@@ -124,3 +124,59 @@ def test_polyline_collision_is_rasterized_including_concave_shapes():
     assert g.data[y(3.0), x(3.0)] == 0              # the notch of the L is free, not filled in
     assert g.data[y(0.5), x(0.5)] == -1             # deep inside the solid
     assert shapes(world, z=2.0) == []               # above the polyline height
+
+
+L_OBJ = ('v 0 0 0\nv 4 0 0\nv 4 1 0\nv 1 1 0\nv 1 4 0\nv 0 4 0\n'
+         'v 0 0 2\nv 4 0 2\nv 4 1 2\nv 1 1 2\nv 1 4 2\nv 0 4 2\n'
+         'f 1 2 3\nf 1 3 4\nf 1 4 5\nf 1 5 6\n'                  # bottom, L-shaped
+         'f 7 8 9\nf 7 9 10\nf 7 10 11\nf 7 11 12\n')           # top
+
+
+def _mesh_world(extra_pose=''):
+    return world("<model name='m'><link name='l'><pose>-2 -2 0 0 0 0</pose><collision name='c'><geometry><mesh><uri>l.obj</uri></mesh>"
+                 "</geometry></collision></link></model>")
+
+
+def test_concave_mesh_keeps_its_notch(tmp_path):
+    (tmp_path / 'l.obj').write_text(L_OBJ)
+    sh = shapes(_mesh_world(), z=1.0, base_dir=str(tmp_path))
+    assert sh[0][0] == 'tris'
+    g = rasterize(sh, 0.05, margin=0.5, seed=(0.5, 0.5))
+
+    def at(g, x, y):
+        return g.data[int((y - g.oy) / g.resolution), int((x - g.ox) / g.resolution)]
+    assert at(g, 0.5, 0.5) == 0                              # notch of the L is free
+    assert at(g, 0.0, -1.5) != 0 and at(g, -1.5, 0.0) != 0   # the arms are solid
+    assert (g.data != 0).sum() * g.resolution ** 2 == pytest.approx(7.0, rel=0.1)   # L area, not the 16 m2 box
+    gb = rasterize(shapes(_mesh_world(), z=1.0, base_dir=str(tmp_path), footprint=False), 0.05, margin=0.5, seed=(2.2, 2.2))
+    assert at(gb, 0.5, 0.5) != 0                             # bounding box fills the notch
+
+
+def test_mesh_footprint_area_matches_l_shape(tmp_path):
+    (tmp_path / 'l.obj').write_text(L_OBJ)
+    sh = shapes(_mesh_world(), z=1.0, base_dir=str(tmp_path))
+    occ = np.zeros((200, 200), bool)
+    from nav_explore_eval.worldmap import _fill_triangles
+    _fill_triangles(occ, sh[0][4], -3.0, -3.0, 0.05)
+    assert occ.sum() * 0.0025 == pytest.approx(7.0, rel=0.06)
+    bb = shapes(_mesh_world(), z=1.0, base_dir=str(tmp_path), footprint=False)
+    assert bb[0][0] == 'box' and bb[0][4] == pytest.approx((4.0, 4.0))
+
+
+def test_vertical_only_mesh_leaves_outline(tmp_path):
+    (tmp_path / 'w.obj').write_text('v 0 0 0\nv 3 0 0\nv 3 0 2\nv 0 0 2\nf 1 2 3\nf 1 3 4\n')   # a wall seen edge-on
+    w = world("<model name='m'><link name='l'><collision name='c'><geometry><mesh><uri>w.obj</uri></mesh></geometry></collision></link></model>")
+    sh = shapes(w, z=1.0, base_dir=str(tmp_path))
+    occ = np.zeros((100, 100), bool)
+    from nav_explore_eval.worldmap import _fill_triangles
+    _fill_triangles(occ, sh[0][4], -1.0, -1.0, 0.05)
+    assert occ.sum() >= 55                                    # about 3 m / 0.05 cells along the line
+
+
+def test_obj_negative_indices_and_quads(tmp_path):
+    from nav_explore_eval.worldmap import mesh_triangles
+    (tmp_path / 'q.obj').write_text('v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf -4/1/1 -3 -2 -1\n')
+    t = mesh_triangles(str(tmp_path / 'q.obj'))
+    assert t.shape == (2, 3, 3)
+    (tmp_path / 'n.obj').write_text('v 0 0 0\n')
+    assert mesh_triangles(str(tmp_path / 'n.obj')) is None
