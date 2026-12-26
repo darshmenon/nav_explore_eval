@@ -101,7 +101,7 @@ Combining with fault injection: [docs/integrations.md](docs/integrations.md).
 - 2026-12-18, offline, on saved data from the [rosnav](https://github.com/darshmenon/rosnav) project: `truth-from-world` on its `maze.world` (444 x 444 cells at 0.05 m), then `score` with and without `--align` on three saved maze trial maps (`builtin_s1`, `explore_lite_s2`, `frontier_s2`).
 - Known-answer checks the same day: a map scored against itself gave 100% wall F1; shifts of 1 and 2 cells (inside the 0.10 m tolerance) stayed at 100%, 3 and 4 cells dropped to about 56%; a map with its origin moved by (3, -2) m scored 6% and `align` recovered (-3.0, 2.0) exactly. `test_wall_tolerance_cliff` pins the tolerance edge.
 - The three real trial maps scored 10 to 24% wall F1 after alignment (best with a 90 degree rotation). Those maps are mostly ray-traced free space with few wall cells (696 to 1130 occupied cells against 3284 in the truth), so the low score is not shown to be a tool fault.
-- 2026-12-19: `bag` on a recorded Gazebo maze run (`/home/asimov/overnight/slam3d_live/rec/bag`, 217 s, `/map`, `/odom`, `/ground_truth`) with `--truth truth_maze.yaml --gt-odom /ground_truth`: 12 samples, coverage 60.0%, wall F1 43.4%; localisation ATE rmse 0.007 m (that is `/odom` against ground truth in simulation, not a SLAM pose). One bag only.
+- 2026-12-19: `bag` on a recorded Gazebo maze run (`slam3d_live/rec/bag`, 217 s, `/map`, `/odom`, `/ground_truth`) with `--truth truth_maze.yaml --gt-odom /ground_truth`: 12 samples, coverage 60.0%, wall F1 43.4%; localisation ATE rmse 0.007 m (that is `/odom` against ground truth in simulation, not a SLAM pose). One bag only.
 - Not run: `record` on a live robot or sim; `bag` only on the one bag above.
 
 ## Limits
