@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
+- Scores include `wall_offset_mean_m`, `wall_mad_m` and `wall_stray_pct`.
+- MCAP bag folders can be read.
 - `truth-from-world`: `.obj` and `.stl` meshes with faces are rasterized as their projected triangle footprint, so concave meshes stay concave (`.dae` and face-less meshes still use the bounding box). Unit-tested on an L-shaped mesh.
 - `truth-from-world` rasterizes `<polyline>` collisions (even-odd fill, so concave outlines stay concave) at the slice height. Unit-tested on an L-shape.
 - `--schema 3` (top-level flag): run reports also carry `time_to_pct_s['99']`; default stays schema 2. Unit-tested.
